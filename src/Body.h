@@ -77,6 +77,28 @@ public:
 
 	void moveOneLegGlobal(uint8_t legNo, float pointNew[3]);
 
+	//-----------single leg control-----------------
+	void updateFreeLegs(); // read user leg commands and start their interpolation
+	void moveFreeLegs();	 // interpolate user controlled legs
+	void configureWalkingLegs(uint8_t freeMask); // walking legs, gait and workspaces for the free legs
+	void restoreDefaultWs(uint8_t leg);
+
+	uint8_t legMode[6] = { LEG_MODE_WALKING, LEG_MODE_WALKING, LEG_MODE_WALKING, LEG_MODE_WALKING, LEG_MODE_WALKING, LEG_MODE_WALKING };
+	bool legReleasing[6] = { 0, 0, 0, 0, 0, 0 }; // moving back home, rejoins walking when done
+	bool legLift[6] = { 0, 0, 0, 0, 0, 0 };			 // lift the foot on the way (it starts on the ground)
+	double legStart[6][3];
+	double legTarget[6][3];
+	uint16_t legStep[6] = { 0, 0, 0, 0, 0, 0 };
+	uint16_t legSteps[6] = { 1, 1, 1, 1, 1, 1 };
+	uint32_t legSequence[6] = { 0, 0, 0, 0, 0, 0 };
+	double legHome[6][2];		 // default foot position (workspace center) of each leg
+	double legHomeRadius[6]; // default workspace radius
+	uint8_t freeLegMask = 0;
+	uint8_t wsProfile = 0;		 // 0 default, 1 front legs free, 2 back legs free
+	bool walkingAllowed = true;
+	int8_t gaitOverride = -1;
+	int8_t currentGaitID = 3;
+
 	Leg legs[6] = { Leg() };
 
 	Gait gait;

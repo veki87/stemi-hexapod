@@ -150,6 +150,17 @@ void Leg::IK()
 	q[2] = saturate(q[2], -PI, 0);
 }
 
+void Leg::FK()
+{
+	// inverse of IK(): foot position in the hip frame, then transformed with T
+	double r = a[0] + a[1] * cos(q[1]) + a[2] * cos(q[1] + q[2]);
+	double hipPoint[3] = { r * cos(q[0] + off), r * sin(q[0] + off), a[1] * sin(q[1]) + a[2] * sin(q[1] + q[2]) };
+	double cNew[3];
+	for (int i = 0; i < 3; i++)
+		cNew[i] = T[i * 4] * hipPoint[0] + T[i * 4 + 1] * hipPoint[1] + T[i * 4 + 2] * hipPoint[2] + T[i * 4 + 3];
+	setC(cNew);
+}
+
 void Leg::setC(double cNew[3])
 {
 	cMat[3] = cNew[0]; cMat[7] = cNew[1]; cMat[11] = cNew[2];

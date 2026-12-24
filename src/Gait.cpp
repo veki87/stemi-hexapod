@@ -93,6 +93,13 @@ Gait::Gait() {
 															4.5, 0,
 															3, 4.5 };
 
+	// quadWaveBase mirrored front/back: walks on R1, R2, L1, L2 (back legs free)
+	double quadWaveBackFree[12] = { 1.5, 3,
+															0, 1.5,
+															0, 0,
+															3, 4.5,
+															4.5, 0,
+															0, 0 };
 	double offsetZero[6] = { 0, 0, 0, 0, 0, 0 };
 	double offsetMod2[6] = { 0.8, 0.8, 0.4, 0.4, 0, 0 };
 
@@ -102,6 +109,7 @@ Gait::Gait() {
 	gaitSequence[3].set("rippleBase ", rippleBase, 0, offsetZero, 0);
 	gaitSequence[4].set("waveBase ", waveBase, 0, offsetZero, 0);
 	gaitSequence[5].set("manipulation", quadWaveBase, 0.5, offsetZero, 0);
+	gaitSequence[6].set("manipulBack", quadWaveBackFree, 0.5, offsetZero, 0);
 }
 
 double * Gait::selectSequence(int index) {

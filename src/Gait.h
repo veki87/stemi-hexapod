@@ -63,7 +63,7 @@ public:
 	double * selectSequence(int index);
 	double selectStart(int index);
 
-	GaitSequence gaitSequence[6];
+	GaitSequence gaitSequence[7];
 };
 
 #endif

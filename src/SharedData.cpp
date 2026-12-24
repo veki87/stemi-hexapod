@@ -76,6 +76,88 @@ SharedData:: SharedData()
 	danceInputData.moveDuration = -1;
 }
 
+// ---------------- single leg control ----------------
+// written from the user task, read by the walking engine task
+static portMUX_TYPE legMux = portMUX_INITIALIZER_UNLOCKED;
+
+static void writeLegCommand(LegCommand *command, uint8_t mode, float t0, float t1, float t2, uint16_t duration)
+{
+	portENTER_CRITICAL(&legMux);
+	command->mode = mode;
+	command->target[0] = t0;
+	command->target[1] = t1;
+	command->target[2] = t2;
+	command->duration = duration;
+	command->sequence++;
+	portEXIT_CRITICAL(&legMux);
+}
+
+void SharedData::moveLeg(uint8_t leg, float x, float y, float z, uint16_t duration)
+{
+	if (leg >= LEG_COUNT)
+		return;
+	writeLegCommand(&legCommand[leg], LEG_MODE_POSITION,
+		saturate(x, -LEG_OFFSET_XY_MAX, LEG_OFFSET_XY_MAX),
+		saturate(y, -LEG_OFFSET_XY_MAX, LEG_OFFSET_XY_MAX),
+		saturate(z, LEG_OFFSET_Z_MIN, LEG_OFFSET_Z_MAX), duration);
+	legState[leg].mode = LEG_MODE_POSITION;
+	legState[leg].moving = true;
+}
+
+void SharedData::setLegAngles(uint8_t leg, float hip, float knee, float foot, uint16_t duration)
+{
+	if (leg >= LEG_COUNT)
+		return;
+	writeLegCommand(&legCommand[leg], LEG_MODE_ANGLES,
+		saturate(hip, -90, 90) * PI / 180.0,
+		saturate(knee, -90, 90) * PI / 180.0,
+		saturate(foot, -180, 0) * PI / 180.0, duration);
+	legState[leg].mode = LEG_MODE_ANGLES;
+	legState[leg].moving = true;
+}
+
+void SharedData::releaseLeg(uint8_t leg, uint16_t duration)
+{
+	if (leg >= LEG_COUNT || legState[leg].mode == LEG_MODE_WALKING)
+		return;
+	writeLegCommand(&legCommand[leg], LEG_MODE_WALKING, 0, 0, 0, duration);
+	legState[leg].moving = true;
+}
+
+void SharedData::releaseAllLegs(uint16_t duration)
+{
+	for (uint8_t i = 0; i < LEG_COUNT; i++)
+		releaseLeg(i, duration);
+}
+
+bool SharedData::isLegFree(uint8_t leg)
+{
+	return leg < LEG_COUNT && legState[leg].mode != LEG_MODE_WALKING;
+}
+
+bool SharedData::isLegMoving(uint8_t leg)
+{
+	return leg < LEG_COUNT && legState[leg].moving;
+}
+
+bool SharedData::getLegCommand(uint8_t leg, LegCommand *command)
+{
+	if (leg >= LEG_COUNT)
+		return false;
+	portENTER_CRITICAL(&legMux);
+	*command = legCommand[leg];
+	portEXIT_CRITICAL(&legMux);
+	return true;
+}
+
+void SharedData::_setLegState(uint8_t leg, uint8_t mode, bool moving)
+{
+	if (leg >= LEG_COUNT)
+		return;
+	legState[leg].mode = mode;
+	legState[leg].moving = moving;
+}
+
 void SharedData::writeServoAngles(float servoAnglesNew[18])
 {
 	for (int i = 0; i < 18; i++)

@@ -79,6 +79,12 @@ Body::Body()
 	setGaitCurFi(gait.selectStart(robot.PMParam.gaitID));
 
 	setStepHight(robot.PMParam.stepHeight);
+	for (int i = 0; i < nLegs; i++)
+	{
+		legHome[i][0] = legs[i].wsCenter[0];
+		legHome[i][1] = legs[i].wsCenter[1];
+		legHomeRadius[i] = legs[i].wsRadius;
+	}
 
 	//setMoveParam(0, PI / 2, 0, 0);
 
@@ -263,14 +269,19 @@ void Body::home(float moveDeltaNew) {
 		//All legs are at home position
 		setCground();
 		for (int i = 0; i < nWalkingLegs; i++) legs[walkingLegsMap[i]].gaitState = 1;
-		setGaitCurFi(gait.selectStart(robot.PMParam.gaitID));
+		setGaitCurFi(gait.selectStart(currentGaitID));
 	}
 }
 
 void Body::run() 
 {
-	setGaitUpDown(gait.selectSequence(robot.PMParam.gaitID));
-	setMoveParam(robot.moveCtrl.linearVelocity, robot.moveCtrl.direction, robot.moveCtrl.angularVelocity);
+	updateFreeLegs();
+	currentGaitID = gaitOverride >= 0 ? gaitOverride : robot.PMParam.gaitID;
+	setGaitUpDown(gait.selectSequence(currentGaitID));
+	if (walkingAllowed)
+		setMoveParam(robot.moveCtrl.linearVelocity, robot.moveCtrl.direction, robot.moveCtrl.angularVelocity);
+	else
+		setMoveParam(0, PI / 2, 0); // free legs do not allow walking - stand still
 
 	if (robot.moveCtrl.timeout > 0) robot.moveCtrl.timeout--; //check the duration of the command and reduce nMove
 	else if (robot.moveCtrl.timeout == 0)
@@ -304,6 +315,7 @@ void Body::run()
 		//printc();
 	}
 	IK();
+	moveFreeLegs();
 	packQArray();
 }
 
@@ -329,4 +341,188 @@ void Body::moveOneLegGlobal(uint8_t legNo, float pointNew[3])
 	double point[3] = {pointNew[0], pointNew[1], pointNew[2]};
 	legs[legNo].setC(point);
 	legs[legNo].IK();
+}
+
+//-------------------------single leg control
+#define LEG_LIFT_HEIGHT 2.0 // cm - foot lift when a leg moves away from the ground
+
+static const uint8_t FRONT_LEGS = (1 << LEG_R1) | (1 << LEG_L1);
+static const uint8_t BACK_LEGS = (1 << LEG_R3) | (1 << LEG_L3);
+
+void Body::updateFreeLegs()
+{
+	LegCommand command;
+	for (uint8_t i = 0; i < nLegs; i++)
+	{
+		robot.getLegCommand(i, &command);
+		if (command.sequence == legSequence[i])
+			continue;
+		legSequence[i] = command.sequence;
+		legStep[i] = 0;
+		legSteps[i] = maxx(1, (int)(command.duration * robot.PMParam.freq / 1000.0));
+		legLift[i] = false;
+
+		if (command.mode == LEG_MODE_WALKING) // release
+		{
+			if (legMode[i] == LEG_MODE_WALKING)
+				continue;
+			legReleasing[i] = true;
+			if (legMode[i] == LEG_MODE_ANGLES)
+			{
+				// interpolate the joints to the angles of the home position
+				double cSaved[3] = { legs[i].c[0], legs[i].c[1], legs[i].c[2] };
+				double qSaved[3] = { legs[i].q[0], legs[i].q[1], legs[i].q[2] };
+				double home[3] = { legHome[i][0], legHome[i][1], 0 };
+				legs[i].setC(home);
+				legs[i].IK();
+				for (int k = 0; k < 3; k++)
+				{
+					legStart[i][k] = qSaved[k];
+					legTarget[i][k] = legs[i].q[k];
+				}
+				legs[i].setQ(qSaved);
+				legs[i].setC(cSaved);
+			}
+			else
+			{
+				for (int k = 0; k < 3; k++)
+					legStart[i][k] = legs[i].c[k];
+				legTarget[i][0] = legHome[i][0];
+				legTarget[i][1] = legHome[i][1];
+				legTarget[i][2] = 0;
+			}
+		}
+		else if (command.mode == LEG_MODE_POSITION)
+		{
+			legReleasing[i] = false;
+			legMode[i] = LEG_MODE_POSITION;
+			for (int k = 0; k < 3; k++)
+				legStart[i][k] = legs[i].c[k];
+			legTarget[i][0] = legHome[i][0] + command.target[0];
+			legTarget[i][1] = legHome[i][1] + command.target[1];
+			legTarget[i][2] = command.target[2];
+			// foot on the ground moving sideways: lift it on the way so it does not drag
+			double distanceXY = sqrt(pow(legTarget[i][0] - legStart[i][0], 2) + pow(legTarget[i][1] - legStart[i][1], 2));
+			legLift[i] = legStart[i][2] < 0.3 && distanceXY > 0.3;
+		}
+		else if (command.mode == LEG_MODE_ANGLES)
+		{
+			legReleasing[i] = false;
+			legMode[i] = LEG_MODE_ANGLES;
+			for (int k = 0; k < 3; k++)
+			{
+				legStart[i][k] = legs[i].q[k];
+				legTarget[i][k] = command.target[k];
+			}
+		}
+	}
+
+	uint8_t mask = 0;
+	for (uint8_t i = 0; i < nLegs; i++)
+		if (legMode[i] != LEG_MODE_WALKING)
+			mask |= 1 << i;
+	if (mask != freeLegMask)
+		configureWalkingLegs(mask);
+}
+
+void Body::moveFreeLegs()
+{
+	LegCommand command;
+	for (uint8_t i = 0; i < nLegs; i++)
+	{
+		if (legMode[i] == LEG_MODE_WALKING)
+			continue;
+		if (legStep[i] < legSteps[i])
+			legStep[i]++;
+		double s = (double)legStep[i] / legSteps[i];
+		double e = s * s * (3 - 2 * s); // smoothstep: starts and stops softly
+		double value[3];
+		for (int k = 0; k < 3; k++)
+			value[k] = legStart[i][k] + (legTarget[i][k] - legStart[i][k]) * e;
+
+		if (legMode[i] == LEG_MODE_ANGLES)
+		{
+			legs[i].setQ(value);
+			legs[i].FK(); // keep c in sync, so a following moveLeg starts from here
+		}
+		else
+		{
+			if (legLift[i])
+				value[2] += LEG_LIFT_HEIGHT * sin(PI * s);
+			legs[i].setC(value);
+			legs[i].IK();
+		}
+
+		bool moving = legStep[i] < legSteps[i];
+		if (!moving && legReleasing[i])
+		{
+			// back home: hand the leg over to the walking engine
+			legReleasing[i] = false;
+			legMode[i] = LEG_MODE_WALKING;
+			double home[3] = { legHome[i][0], legHome[i][1], 0 };
+			legs[i].setC(home);
+			legs[i].IK();
+			legs[i].groundLevel = 0;
+			legs[i].homeMark = 1;
+		}
+		robot.getLegCommand(i, &command);
+		if (command.sequence == legSequence[i]) // no newer command waiting
+			robot._setLegState(i, legMode[i], moving);
+	}
+}
+
+void Body::restoreDefaultWs(uint8_t leg)
+{
+	legs[leg].wsCenter[0] = legHome[leg][0];
+	legs[leg].wsCenter[1] = legHome[leg][1];
+	legs[leg].wsRadius = legHomeRadius[leg];
+}
+
+void Body::configureWalkingLegs(uint8_t freeMask)
+{
+	// walking legs, in the original order of walkingLegsMap
+	const uint8_t order[6] = { 1, 2, 4, 5, 0, 3 };
+	uint8_t n = 0;
+	for (uint8_t k = 0; k < nLegs; k++)
+		if (!(freeMask & (1 << order[k])))
+			walkingLegsMap[n++] = order[k];
+	nWalkingLegs = n;
+	for (uint8_t k = 0; k < nLegs; k++) // free legs fill the rest, the map stays a permutation
+		if (freeMask & (1 << order[k]))
+			walkingLegsMap[n++] = order[k];
+
+	// walking is only stable with all legs, or with the front or the back pair free
+	walkingAllowed = freeMask == 0 || freeMask == FRONT_LEGS || freeMask == BACK_LEGS;
+	gaitOverride = freeMask == FRONT_LEGS ? 5 : (freeMask == BACK_LEGS ? 6 : -1);
+
+	// standing on 4 legs: move the remaining feet under the center of mass
+	uint8_t newWsProfile = 0;
+	if ((freeMask & FRONT_LEGS) == FRONT_LEGS)
+		newWsProfile = 1;
+	else if ((freeMask & BACK_LEGS) == BACK_LEGS)
+		newWsProfile = 2;
+
+	if (newWsProfile != wsProfile)
+	{
+		for (uint8_t i = 0; i < nLegs; i++)
+			restoreDefaultWs(i);
+		if (newWsProfile == 1)
+		{
+			legs[LEG_R2].setCustomWs(0, 3, 0.7, 0.6);
+			legs[LEG_L2].setCustomWs(0, 3, 0.7, 0.6);
+			legs[LEG_R3].setCustomWs(3, 3, 1, 1);
+			legs[LEG_L3].setCustomWs(-3, 3, 1, 1);
+		}
+		else if (newWsProfile == 2)
+		{
+			legs[LEG_R2].setCustomWs(0, -3, 0.7, 0.6);
+			legs[LEG_L2].setCustomWs(0, -3, 0.7, 0.6);
+			legs[LEG_R1].setCustomWs(3, -3, 1, 1);
+			legs[LEG_L1].setCustomWs(-3, -3, 1, 1);
+		}
+		for (uint8_t k = 0; k < nWalkingLegs; k++)
+			legs[walkingLegsMap[k]].homeMark = 0; // step to the new foot positions
+		wsProfile = newWsProfile;
+	}
+	freeLegMask = freeMask;
 }

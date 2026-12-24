@@ -125,6 +125,24 @@ For additional information please check http://www.stemi.education.
 #define LED_L2_ANGLE 90
 #define LED_L3_ANGLE 120
 
+//legs - indices used by the single leg control functions (moveLeg, setLegAngles...)
+#define LEG_R1 0 //front right
+#define LEG_R2 1 //middle right
+#define LEG_R3 2 //back right
+#define LEG_L1 3 //front left
+#define LEG_L2 4 //middle left
+#define LEG_L3 5 //back left
+#define LEG_COUNT 6
+//single leg control modes
+#define LEG_MODE_WALKING 0  //leg is controlled by the walking engine
+#define LEG_MODE_POSITION 1 //foot follows a user position (offset from its home position)
+#define LEG_MODE_ANGLES 2   //joints follow user angles
+#define LEG_MOVE_DURATION_DEFAULT 500 //ms
+//single leg control limits
+#define LEG_OFFSET_XY_MAX 6.0 //cm
+#define LEG_OFFSET_Z_MIN -2.0 //cm
+#define LEG_OFFSET_Z_MAX 8.0  //cm
+
 //movement parameters
 #define MOVE_SPEED 30 //%
 #define TURN_SPEED 50 //%
@@ -287,6 +305,20 @@ struct LedCtrl
 	int8_t mode = LED_PARAMETRIC_MODE;
 };
 
+struct LegCommand
+{
+	uint8_t mode = LEG_MODE_WALKING; // LEG_MODE_POSITION or LEG_MODE_ANGLES, or LEG_MODE_WALKING to release the leg
+	float target[3] = { 0, 0, 0 };	 // position: x, y, z offset [cm] - angles: hip, knee, foot [rad]
+	uint16_t duration = LEG_MOVE_DURATION_DEFAULT; // [ms]
+	uint32_t sequence = 0;					 // incremented on every new command
+};
+
+struct LegState
+{
+	uint8_t mode = LEG_MODE_WALKING;
+	bool moving = false;
+};
+
 struct BatteryState
 {
 	float voltage = 0;
@@ -337,6 +369,16 @@ public:
 	void setServoPower(bool power);
 	void _setServoPower(bool power);
 
+	//Single leg control
+	void moveLeg(uint8_t leg, float x, float y, float z, uint16_t duration = LEG_MOVE_DURATION_DEFAULT);
+	void setLegAngles(uint8_t leg, float hip, float knee, float foot, uint16_t duration = LEG_MOVE_DURATION_DEFAULT);
+	void releaseLeg(uint8_t leg, uint16_t duration = LEG_MOVE_DURATION_DEFAULT);
+	void releaseAllLegs(uint16_t duration = LEG_MOVE_DURATION_DEFAULT);
+	bool isLegFree(uint8_t leg);
+	bool isLegMoving(uint8_t leg);
+	bool getLegCommand(uint8_t leg, LegCommand *command); // used by the walking engine
+	void _setLegState(uint8_t leg, uint8_t mode, bool moving);
+
 	//Extra servo functions
 	void writeExtraServo(float servoAngle);
 	void _writeExtraServo(float servoAngle);
@@ -372,6 +414,8 @@ public:
 	int8_t universalData[4] = { 0, 0, 0, 0, };
 
 	MoveCtrl moveCtrl;
+	LegCommand legCommand[LEG_COUNT];
+	LegState legState[LEG_COUNT];
 	InputData btInputData, userInputData, danceInputData;
 	PhisicsAndMoveParameters PMParam;
 	ServoCtrl servoCtrl;
