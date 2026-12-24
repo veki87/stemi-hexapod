@@ -105,9 +105,10 @@ public:
 	robotNameCallback() {
 	}
 	void onWrite(BLECharacteristic* pCharacteristic) {
-		robot.storeName(pCharacteristic->getValue());
-		char nameDummy[20];
-		strcpy(nameDummy, pCharacteristic->getValue().c_str());
+		// the name is fixed per robot (generated from the MAC address): ignore the write
+		// and put the robot's name back
+		char nameDummy[20] = {0};
+		strncpy(nameDummy, robot.name.c_str(), sizeof(nameDummy) - 1);
 		pCharacteristic->setValue((uint8_t*)nameDummy, 20);
 	}
 };
