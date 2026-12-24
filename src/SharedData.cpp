@@ -495,21 +495,23 @@ void SharedData::exitUserMode()
 
 void SharedData::loadName()
 {
-	// Preferences error on some ESP32 devices
+	// A name set over BLE is stored in NVS. Without one, the name is generated from the
+	// MAC address: it is the same on every boot, so it does not need to be stored.
+	// isKey() first: getString() on a missing key logs an NVS error.
+	Preferences namePreferences;
+	namePreferences.begin("my-app", true);
+	if (namePreferences.isKey("hexName"))
+		name = namePreferences.getString("hexName", "").c_str();
+	namePreferences.end();
+	if (!name.empty())
+	{
+		Serial.printf("Name: \"%s\" (stored)\n", name.c_str());
+		return;
+	}
 	uint8_t mac[6];
 	esp_efuse_mac_get_default(mac);
 	name = names.generateName(names.sumStringMemberValues1(mac), names.sumStringMemberValues2(mac));
-	Serial.printf("Name not stored, storing \"%s\"\n",name.c_str());
-	return;
-	names.storeInit();
-	names.load(&robot.name);
-	if (name == "\0")
-	{
-		esp_efuse_mac_get_default(mac);
-		name = names.generateName(names.sumStringMemberValues1(mac), names.sumStringMemberValues2(mac));
-		Serial.printf("Name not stored, storing \"%s\"\n",name.c_str());
-		storeName(name);
-	}
+	Serial.printf("Name: \"%s\" (from MAC address)\n", name.c_str());
 }
 
 void SharedData::storeName(std::string nameNew)
