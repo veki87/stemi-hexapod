@@ -19,7 +19,10 @@ class Touch {
 		static Touch* instance;
 		
 		void writeInterruptTime(int touch);
+		bool legacyBoard = false;
+
 		static void touchInterruptCallbackT4();
+		static void touchInterruptCallbackT5();
 		static void touchInterruptCallbackT6();
 		static void touchInterruptCallbackT7();
 
@@ -28,7 +31,7 @@ class Touch {
 		void detectTouchPattern(int touchID);
 
 	public:
-		Touch(int treshold, int interval, int value);
+		Touch(int treshold, int interval, int value, bool legacyBoard = false);
 
 		void checkTouch();
 		bool isTouchDetected();

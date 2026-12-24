@@ -105,6 +105,12 @@ For additional information please check http://www.stemi.education.
 
 #define MIN_TURN_ON_VOLTAGE 3.65
 
+//board (PCB) versions - detected at startup, see detectBoardVersion() in Hexapod.cpp
+#define BOARD_UNKNOWN 0
+#define BOARD_LEGACY 1     //older PCB: battery voltage on ADC pin 35, touch pads T5/T6/T7
+#define BOARD_FUEL_GAUGE 2 //2023 PCB: MAX17048 fuel gauge on I2C, touch pads T4/T6/T7, expansion mux on pins 4/5/12
+#define MAX17048_I2C_ADDRESS 0x36
+
 #define LED_R1 0
 #define LED_R2 1
 #define LED_R3 2
@@ -377,6 +383,7 @@ public:
 	Names names;
 
 	int8_t mode = ROBOT_STANDBY_MODE;
+	uint8_t boardVersion = BOARD_UNKNOWN; // [check BOARD_XX macros]
 	uint8_t BTConnectedCount = 0;
 	bool isSerialConnectionOn = false;
 	int8_t userSlider = 0;

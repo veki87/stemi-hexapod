@@ -35,6 +35,7 @@ For additional information please check http://www.stemi.education.
 #include "Arduino.h"
 
 #include "Hexapod.h"
+#include <Preferences.h>
 
 void batteryDriver(void *sharedDataNew)
 {
@@ -163,7 +164,8 @@ void btEngine(void *sharedDataNew)
 
 void touchDriver(void *sharedDataNew)
 {
-	Touch touch(25, 40, 5);
+	bool legacyBoard = robot.boardVersion == BOARD_LEGACY;
+	Touch touch(legacyBoard ? 50 : 25, 40, 5, legacyBoard);
 
 	TickType_t xLastWakeTime;
 	const TickType_t xFrequency = TASK_PERIOD_TOUCH;
@@ -232,6 +234,43 @@ void dancingEngine(void *sharedDataNew)
 	}
 }
 
+// The 2023 PCB has a MAX17048 fuel gauge on I2C, the older PCB does not.
+// The fuel gauge is powered from the battery, so a new board running on USB only
+// may not answer: once a fuel gauge has been seen, the board version is stored in NVS.
+static uint8_t detectBoardVersion()
+{
+	bool fuelGaugeFound = false;
+	for (int i = 0; i < 3 && !fuelGaugeFound; i++)
+	{
+		Wire.beginTransmission(MAX17048_I2C_ADDRESS);
+		fuelGaugeFound = Wire.endTransmission() == 0;
+		if (!fuelGaugeFound)
+			delay(10);
+	}
+
+	Preferences boardPreferences;
+	boardPreferences.begin("board", false);
+	uint8_t storedVersion = boardPreferences.getUChar("version", BOARD_UNKNOWN);
+	uint8_t version;
+	if (fuelGaugeFound)
+	{
+		version = BOARD_FUEL_GAUGE;
+		if (storedVersion != BOARD_FUEL_GAUGE)
+			boardPreferences.putUChar("version", BOARD_FUEL_GAUGE);
+	}
+	else if (storedVersion == BOARD_FUEL_GAUGE)
+	{
+		version = BOARD_FUEL_GAUGE;
+		Serial.println("Fuel gauge not responding, is the battery connected?");
+	}
+	else
+	{
+		version = BOARD_LEGACY;
+	}
+	boardPreferences.end();
+	return version;
+}
+
 Hexapod::Hexapod()
 {
 }
@@ -239,9 +278,14 @@ Hexapod::Hexapod()
 void Hexapod::init(uint8_t mode)
 {
 	Wire.begin(23, 22);
-	pinMode(PIN_A, OUTPUT);
-	pinMode(PIN_B, OUTPUT);
-	pinMode(PIN_C, OUTPUT);
+	robot.boardVersion = detectBoardVersion();
+	if (robot.boardVersion == BOARD_FUEL_GAUGE)
+	{
+		// expansion mux select pins; on the legacy board pin 12 is touch pad T5
+		pinMode(PIN_A, OUTPUT);
+		pinMode(PIN_B, OUTPUT);
+		pinMode(PIN_C, OUTPUT);
+	}
 	checkIsServerOn();
 	robot.setMode(mode);
 	ProductionVersion version;
@@ -260,4 +304,5 @@ void Hexapod::init(uint8_t mode)
 	delay(200);
 	std::string welcomeNote = "\nSTEMI Hexapod " + robot.name + " initialized :)\n\n";
 	Serial.printf("%s", welcomeNote.c_str());
+	Serial.printf("Board: %s\n\n", robot.boardVersion == BOARD_LEGACY ? "legacy (ADC battery sense)" : "fuel gauge (MAX17048)");
 }

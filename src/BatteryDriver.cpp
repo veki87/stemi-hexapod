@@ -53,27 +53,54 @@ BatteryDriver::BatteryDriver()
 	timeStarted = millis();
 	preferences.begin("my-app", false);
 	batteryPinCalibrationValue = preferences.getFloat("batCalibVal", 0);
-	Serial.println("Battery sense calibration data loaded: ");
+	legacyBoard = robot.boardVersion == BOARD_LEGACY;
 
-	delay(10);
-	lipo.enableDebugging();
-	while (lipo.begin() == false) // Connect to the MAX17043 using the default wire port
+	if (legacyBoard)
 	{
-		Serial.println(F("MAX1704X_MAX17048 not detected. Please check wiring. Freezing."));
-		delay(10);
+		Serial.print("Battery sense calibration data loaded: ");
+		Serial.println(batteryPinCalibrationValue);
+		powerOnCheck(10); // several readings to settle the low pass filter
 	}
-	lipo.quickStart();
-	lipo.setThreshold(5);
-
-	robot.battery.voltage = readBatteryVoltage();
-	for (uint8_t i = 0; i < 1; i++)
+	else
 	{
-		checkState();
+		fuelGaugeReady = initFuelGauge();
+		if (fuelGaugeReady)
+			powerOnCheck(1);
+		else
+		{
+			// do not block here: checkState() keeps retrying, servos stay off meanwhile
+			Serial.println("MAX17048 fuel gauge not detected, servo power stays off until it responds.");
+			robot._setServoPower(0);
+		}
+	}
+}
+
+bool BatteryDriver::initFuelGauge()
+{
+	takeSemaphore();
+	// quick probe first: lipo.begin() retries for ~150 ms when nothing answers
+	Wire.beginTransmission(MAX17048_I2C_ADDRESS);
+	bool found = Wire.endTransmission() == 0 && lipo.begin();
+	if (found)
+	{
+		lipo.quickStart();
+		lipo.setThreshold(5);
+	}
+	giveSemaphore();
+	return found;
+}
+
+void BatteryDriver::powerOnCheck(uint8_t readings)
+{
+	robot.battery.voltage = readBatteryVoltage();
+	for (uint8_t i = 0; i < readings; i++)
+	{
+		updateState();
 #ifdef DEBUG_VOLTAGES
 		Serial.println(robot.battery.voltage);
 #endif // DEBUG_VOLTAGES
 	}
-	// scheck bat state
+	// check bat state
 	if (robot.battery.voltage > MIN_TURN_ON_VOLTAGE)
 		robot._setServoPower(1);
 	else
@@ -85,6 +112,21 @@ BatteryDriver::BatteryDriver()
 }
 
 void BatteryDriver::checkState()
+{
+	if (!legacyBoard && !fuelGaugeReady)
+	{
+		fuelGaugeReady = initFuelGauge();
+		if (fuelGaugeReady)
+		{
+			Serial.println("MAX17048 fuel gauge detected.");
+			powerOnCheck(1);
+		}
+		return;
+	}
+	updateState();
+}
+
+void BatteryDriver::updateState()
 {
 	robot.battery.voltage = LPFvoltage(readBatteryVoltage());
 
@@ -157,6 +199,12 @@ void BatteryDriver::checkState()
 
 float BatteryDriver::readBatteryVoltage()
 {
+	if (legacyBoard)
+	{
+		// voltage divider on BATTERY_STATUS_PIN, polynomial fit of the ESP32 ADC curve
+		float senVal = (float)(analogRead(BATTERY_STATUS_PIN));
+		return (-0.000000000023926 * pow(senVal, 3) + 0.000000094746 * pow(senVal, 2) + 0.00074539 * senVal + 0.14925) * 2.0 + batteryPinCalibrationValue;
+	}
 	takeSemaphore();
 	float voltage = lipo.getVoltage();
 	giveSemaphore();

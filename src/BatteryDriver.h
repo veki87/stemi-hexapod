@@ -64,7 +64,8 @@ class BatteryDriver
 {
 public:
 	BatteryDriver();
-	void checkState();
+	void checkState(); // call periodically
+	void updateState();
 	float readBatteryVoltage();
 	float LPFvoltage(float valueNew);
 	void calibrateBatteryPin();
@@ -73,5 +74,12 @@ public:
 
 	float batteryPinCalibrationValue = 0;
 	uint16_t timeStarted = 0;
+
+private:
+	bool initFuelGauge();
+	void powerOnCheck(uint8_t readings);
+
+	bool legacyBoard = false;
+	bool fuelGaugeReady = false;
 };
 #endif
