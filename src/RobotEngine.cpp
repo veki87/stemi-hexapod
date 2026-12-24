@@ -251,7 +251,8 @@ void RobotEngine::modesGO()
 		robot._setLedBlinkingSpeed(0.5);
 		robot._setLedRotationSpeed(0);
 
-		robot._setLed(RED);
+		// orange: servos kept off after repeated resets, red: battery empty
+		robot._setLed(robot.powerSafeMode ? ORANGE : RED);
 		//turn off the servos
 		robot._setServoPower(0);
 		break;

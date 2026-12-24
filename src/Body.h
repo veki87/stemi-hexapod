@@ -111,6 +111,7 @@ public:
 	// parameters
 	//double tr[6]; //temporary saves the commands for further procesing. Exists because of timing problems.
 	double trCurrent[6] = { 0,0,0,0,0,0 }; //real tr after applying PT1 filter
+	double trPrev[6] = { 0,0,0,0,0,0 }; //tr of the previous tick, for the speed limit
 	double speed;
 	double maxAllowedSpeed;
 

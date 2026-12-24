@@ -105,6 +105,16 @@ For additional information please check http://www.stemi.education.
 
 #define MIN_TURN_ON_VOLTAGE 3.65
 
+//power stability (weak battery current peaks)
+#define SERVO_STAGES 7                 //6 legs + extra servo, enabled one by one on servo power on
+#define SERVO_SOFT_START_STEP_MS 150   //delay between enabling two stages
+#define SERVO_SLEW_NORMAL 0.20         //max servo angle change per servo tick [rad] (~servo max speed)
+#define SERVO_SLEW_LOW_BATTERY 0.08    //same, when battery state is LOW
+#define POSE_MAX_STEP_CM 0.15          //max body translation per walk tick (20 ms) = 7.5 cm/s
+#define POSE_MAX_STEP_RAD 0.015        //max body rotation per walk tick = 0.75 rad/s
+#define POWER_FAIL_LIMIT 2             //resets during servo start in a row before servos stay off
+#define SERVO_START_WINDOW_MS 3000     //a reset this soon after servo power on counts as a failed start
+
 //board (PCB) versions - detected at startup, see detectBoardVersion() in Hexapod.cpp
 #define BOARD_UNKNOWN 0
 #define BOARD_LEGACY 1     //older PCB: battery voltage on ADC pin 35, touch pads T5/T6/T7
@@ -430,6 +440,7 @@ public:
 	uint8_t boardVersion = BOARD_UNKNOWN; // [check BOARD_XX macros]
 	uint8_t BTConnectedCount = 0;
 	bool isSerialConnectionOn = false;
+	bool powerSafeMode = false; // set at boot after repeated resets during servo start: servos stay off
 	int8_t userSlider = 0;
 	uint8_t hexSwVersion[3] = { HEXAPOD_SW_VERSION_MAJOR, HEXAPOD_SW_VERSION_MINOR, HEXAPOD_SW_VERSION_PATCH };
 	uint8_t hexHwVersion[3] = { HEXAPOD_HW_VERSION_MAJOR, HEXAPOD_HW_VERSION_MINOR, HEXAPOD_HW_VERSION_PATCH };

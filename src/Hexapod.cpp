@@ -271,12 +271,45 @@ static uint8_t detectBoardVersion()
 	return version;
 }
 
+// A weak battery can reset the robot every time the servos start. ServoDriver sets the
+// "starting" flag in NVS just before servo power on and clears it SERVO_START_WINDOW_MS
+// later, so a flag still set at boot means the last servo start ended in a reset.
+// Switching the robot off and on, or resetting it while idle, does not count.
+// After POWER_FAIL_LIMIT failed starts in a row keep the servos off for one boot.
+static void checkPowerResets()
+{
+	esp_reset_reason_t reason = esp_reset_reason();
+	const char *names[] = {"unknown", "power on", "external", "software", "panic", "interrupt watchdog",
+						   "task watchdog", "watchdog", "deep sleep", "brownout", "SDIO"};
+	Serial.printf("Reset reason: %s\n", reason <= ESP_RST_SDIO ? names[reason] : "unknown");
+
+	Preferences power;
+	power.begin("power", false);
+	bool failedStart = power.getBool("starting", false);
+	uint8_t failed = power.getUChar("failed", 0);
+	uint8_t failedNew = failedStart ? failed + 1 : 0;
+	if (failedStart)
+	{
+		Serial.printf("Previous servo start ended in a reset (%d in a row)\n", failedNew);
+		power.putBool("starting", false);
+	}
+	if (failedNew >= POWER_FAIL_LIMIT)
+	{
+		robot.powerSafeMode = true;
+		failedNew = 0; // the next restart tries again
+	}
+	if (failedNew != failed)
+		power.putUChar("failed", failedNew);
+	power.end();
+}
+
 Hexapod::Hexapod()
 {
 }
 
 void Hexapod::init(uint8_t mode)
 {
+	checkPowerResets();
 	Wire.begin(23, 22);
 	robot.boardVersion = detectBoardVersion();
 	if (robot.boardVersion == BOARD_FUEL_GAUGE)

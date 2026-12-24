@@ -52,6 +52,8 @@ Body::Body()
 	trCurrent[3] = robot.moveCtrl.poseVector[3];
 	trCurrent[4] = robot.moveCtrl.poseVector[4];
 	trCurrent[5] = robot.moveCtrl.poseVector[5];
+	for (int i = 0; i < 6; i++)
+		trPrev[i] = trCurrent[i];
 
 	dim[0] = robot.PMParam.dim[0]; dim[1] = robot.PMParam.dim[1]; dim[2] = robot.PMParam.dim[2]; // body: [x1, x2, y]
 	a[0] = robot.PMParam.a[0]; a[1] = robot.PMParam.a[1]; a[2] = robot.PMParam.a[2];
@@ -333,6 +335,19 @@ void Body::trPT1() {
 	trCurrent[3] = PT1(robot.moveCtrl.poseVector[3], trCurrent[3], robot.PMParam.poseChangeSpeed);
 	trCurrent[4] = PT1(robot.moveCtrl.poseVector[4], trCurrent[4], robot.PMParam.poseChangeSpeed);
 	trCurrent[5] = PT1(robot.moveCtrl.poseVector[5], trCurrent[5], robot.PMParam.poseChangeSpeed);
+
+	// PT1 makes its biggest step right when a new pose arrives (a dance move to the other
+	// side moves all 18 loaded servos at once): cap the body speed to limit the current peak
+	for (int i = 0; i < 6; i++)
+	{
+		float maxStep = i < 3 ? POSE_MAX_STEP_CM : POSE_MAX_STEP_RAD;
+		float delta = trCurrent[i] - trPrev[i];
+		if (delta > maxStep)
+			trCurrent[i] = trPrev[i] + maxStep;
+		else if (delta < -maxStep)
+			trCurrent[i] = trPrev[i] - maxStep;
+		trPrev[i] = trCurrent[i];
+	}
 }
 //-------------------------BT
 

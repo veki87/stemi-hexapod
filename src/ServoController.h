@@ -20,6 +20,10 @@ public:
   //   l11,l12,l13,l21,l22,l23,l31,l32,l33 ]
   void moveAllServos(float radianPositions[18], float extraServoPosition = 0);
 
+  // soft start: only legs 0..enabledStages-1 get a PWM pulse, the rest get none
+  // (a servo without a pulse draws almost no current). Stage 7 enables the extra servo.
+  uint8_t enabledStages = SERVO_STAGES;
+
 private:
   PCA9685 pwmPCA9685;
   PCA9685_ServoEvaluator servo;

@@ -53,6 +53,22 @@ void ServoController::moveAllServos(float radianPositions[18], float extraServoP
 	pwmESP32[1] = mapSaturate(radianPositions[17] * (180 / PI), -180, 0, 7630, 1700, 2029, 7300);//L33
 	pwmESP32[2] = mapSaturate(extraServoPosition, 90, -90, 7630, 1700, 2029, 7300);//EXTRA SERVO
 
+	if (enabledStages < SERVO_STAGES)
+	{
+		// servo index (see radianPositions order) driven by each PCA9685 channel
+		static const uint8_t pcaServo[16] = {6, 7, 3, 4, 5, 0, 1, 2, 11, 10, 9, 14, 13, 12, 15, 8};
+		for (int ch = 0; ch < 16; ch++)
+			if (pcaServo[ch] / 3 >= enabledStages)
+				millisPCA9685[ch] = 0; // full off, no pulse
+		if (16 / 3 >= enabledStages)
+		{
+			pwmESP32[0] = 0;
+			pwmESP32[1] = 0;
+		}
+		if (enabledStages < 7)
+			pwmESP32[2] = 0;
+	}
+
 	takeSemaphore();
 	pwmPCA9685.setChannelsPWM(0, 16, millisPCA9685);
 	ledcWrite(1, pwmESP32[0]);

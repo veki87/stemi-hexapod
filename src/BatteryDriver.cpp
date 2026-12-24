@@ -100,8 +100,15 @@ void BatteryDriver::powerOnCheck(uint8_t readings)
 		Serial.println(robot.battery.voltage);
 #endif // DEBUG_VOLTAGES
 	}
+	Serial.printf("Battery voltage at start: %.2f V\n", robot.battery.voltage);
 	// check bat state
-	if (robot.battery.voltage > MIN_TURN_ON_VOLTAGE)
+	if (robot.powerSafeMode)
+	{
+		Serial.println("Robot restarted several times in a row (weak battery?). Servos stay off: charge the battery and restart.");
+		robot._setServoPower(0);
+		robot.setMode(ROBOT_BATTERY_EMPTY_MODE);
+	}
+	else if (robot.battery.voltage > MIN_TURN_ON_VOLTAGE)
 		robot._setServoPower(1);
 	else
 	{

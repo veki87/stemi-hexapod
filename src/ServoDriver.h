@@ -52,6 +52,16 @@ public:
 
 	int servoWrite();
 
+	//Power stability: soft start and slew limit
+	void updateSoftStart();
+	void limitSlew(float angles[18]);
+	bool lastPower = false;
+	uint32_t powerOnTime = 0;
+	bool startMarked = false;
+	bool stableMarked = false;
+	float lastAngles[18] = {0};
+	bool lastAnglesValid = false;
+
 	hw_timer_t * timer = NULL;
 	float servoCurrent[7] = {0};
 	int servoCurrentCount[7] = {0};

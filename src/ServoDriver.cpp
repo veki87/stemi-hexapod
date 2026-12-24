@@ -48,9 +48,76 @@ void ServoDriver::servoPower(bool power)
 	digitalWrite(SERVO_POWER_PIN, power); // LOW for disable, HIGH for enable
 }
 
+// Turning all servos on at once draws a current peak that a weak battery cannot
+// deliver: the supply sags and the ESP32 resets. Enable one leg at a time instead.
+void ServoDriver::updateSoftStart()
+{
+	bool power = robot.servoCtrl.power;
+	if (power && !lastPower)
+	{
+		// no pulses on any servo before the supply is switched on
+		sc.enabledStages = 0;
+		float hold[18] = {0};
+		sc.moveAllServos(hold);
+		if (!startMarked)
+		{
+			// written before power on, while the supply is still unloaded
+			Preferences start;
+			start.begin("power", false);
+			start.putBool("starting", true);
+			start.end();
+			startMarked = true;
+		}
+		powerOnTime = millis();
+		lastAnglesValid = false;
+	}
+	if (!power)
+		lastAnglesValid = false;
+	lastPower = power;
+	servoPower(power);
+
+	if (!power)
+		return;
+	uint32_t elapsed = millis() - powerOnTime;
+	uint32_t stages = elapsed / SERVO_SOFT_START_STEP_MS;
+	sc.enabledStages = stages > SERVO_STAGES ? SERVO_STAGES : stages;
+
+	// servos started without a reset: clear the flag and the failed start counter
+	if (startMarked && !stableMarked && elapsed > SERVO_START_WINDOW_MS)
+	{
+		Preferences start;
+		start.begin("power", false);
+		start.putBool("starting", false);
+		start.putUChar("failed", 0);
+		start.end();
+		stableMarked = true;
+	}
+}
+
+// Limit how far a servo may be commanded in one tick: many servos jumping at once
+// (e.g. when a dance starts) stall and draw their peak current together.
+void ServoDriver::limitSlew(float angles[18])
+{
+	if (lastAnglesValid && sc.enabledStages >= SERVO_STAGES)
+	{
+		float maxStep = robot.battery.state <= BATTERY_LOW_STATE ? SERVO_SLEW_LOW_BATTERY : SERVO_SLEW_NORMAL;
+		for (int i = 0; i < 18; i++)
+		{
+			float delta = angles[i] - lastAngles[i];
+			if (delta > maxStep)
+				angles[i] = lastAngles[i] + maxStep;
+			else if (delta < -maxStep)
+				angles[i] = lastAngles[i] - maxStep;
+		}
+	}
+	for (int i = 0; i < 18; i++)
+		lastAngles[i] = angles[i];
+	lastAnglesValid = true;
+}
+
 int ServoDriver::servoWrite()
 {
-	servoPower(robot.servoCtrl.power);
+	updateSoftStart();
 
 	// SERVO MODES
 	float calibratedServos[18];
@@ -113,6 +180,7 @@ int ServoDriver::servoWrite()
 			// Serial.print(" ");
 		}
 		// Serial.println();
+		limitSlew(calibratedServos);
 		sc.moveAllServos(calibratedServos, robot.servoCtrl.extraServoAngle);
 		break;
 	}
