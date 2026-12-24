@@ -49,6 +49,7 @@ public:
 
 	//Servo power
 	void servoPower(bool power); //turn the servos on = 1 or off =0
+	void rampServoPower(); //switch the servo supply on gradually
 
 	int servoWrite();
 
@@ -58,6 +59,7 @@ public:
 	bool lastPower = false;
 	uint32_t powerOnTime = 0;
 	bool startMarked = false;
+	uint8_t markedStage = 0;
 	bool stableMarked = false;
 	float lastAngles[18] = {0};
 	bool lastAnglesValid = false;

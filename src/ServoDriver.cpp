@@ -42,6 +42,24 @@ ServoDriver::ServoDriver()
 	loadCalibrationData();
 }
 
+// Switching the servo supply on at once charges the capacitors of all 18 servos in one
+// current spike, which resets the ESP32 on a weak battery (seen on the legacy board, before
+// any servo got a pulse). PWM the power switch with a rising duty cycle instead.
+void ServoDriver::rampServoPower()
+{
+	ledcSetup(SERVO_POWER_LEDC_CHANNEL, SERVO_POWER_RAMP_FREQ, 8);
+	ledcAttachPin(SERVO_POWER_PIN, SERVO_POWER_LEDC_CHANNEL);
+	const int steps = 50;
+	for (int i = 1; i <= steps; i++)
+	{
+		ledcWrite(SERVO_POWER_LEDC_CHANNEL, i * 255 / steps);
+		delay(SERVO_POWER_RAMP_MS / steps);
+	}
+	// set the GPIO output register high first, so the pin does not glitch low on detach
+	digitalWrite(SERVO_POWER_PIN, HIGH);
+	ledcDetachPin(SERVO_POWER_PIN);
+}
+
 void ServoDriver::servoPower(bool power)
 {
 	pinMode(SERVO_POWER_PIN, OUTPUT);	  // Servo power enable
@@ -65,7 +83,9 @@ void ServoDriver::updateSoftStart()
 			Preferences start;
 			start.begin("power", false);
 			start.putBool("starting", true);
+			start.putUChar("stage", 0);
 			start.end();
+			markedStage = 0;
 			startMarked = true;
 		}
 		powerOnTime = millis();
@@ -73,6 +93,11 @@ void ServoDriver::updateSoftStart()
 	}
 	if (!power)
 		lastAnglesValid = false;
+	if (power && !lastPower)
+	{
+		rampServoPower();
+		powerOnTime = millis(); // leg stages count from a fully powered supply
+	}
 	lastPower = power;
 	servoPower(power);
 
@@ -81,6 +106,16 @@ void ServoDriver::updateSoftStart()
 	uint32_t elapsed = millis() - powerOnTime;
 	uint32_t stages = elapsed / SERVO_SOFT_START_STEP_MS;
 	sc.enabledStages = stages > SERVO_STAGES ? SERVO_STAGES : stages;
+
+	// remember how far the start got: after a reset the next boot reports it
+	if (startMarked && !stableMarked && sc.enabledStages != markedStage)
+	{
+		Preferences start;
+		start.begin("power", false);
+		start.putUChar("stage", sc.enabledStages);
+		start.end();
+		markedStage = sc.enabledStages;
+	}
 
 	// servos started without a reset: clear the flag and the failed start counter
 	if (startMarked && !stableMarked && elapsed > SERVO_START_WINDOW_MS)

@@ -106,8 +106,11 @@ For additional information please check http://www.stemi.education.
 #define MIN_TURN_ON_VOLTAGE 3.65
 
 //power stability (weak battery current peaks)
+#define SERVO_POWER_RAMP_MS 200       //servo supply switched on gradually over this time
+#define SERVO_POWER_RAMP_FREQ 20000    //PWM frequency on the servo power switch during the ramp
+#define SERVO_POWER_LEDC_CHANNEL 4     //LEDC 1-3 drive servos at 50 Hz, 4 has its own timer
 #define SERVO_STAGES 7                 //6 legs + extra servo, enabled one by one on servo power on
-#define SERVO_SOFT_START_STEP_MS 150   //delay between enabling two stages
+#define SERVO_SOFT_START_STEP_MS 250   //delay between enabling two stages
 #define SERVO_SLEW_NORMAL 0.20         //max servo angle change per servo tick [rad] (~servo max speed)
 #define SERVO_SLEW_LOW_BATTERY 0.08    //same, when battery state is LOW
 #define POSE_MAX_STEP_CM 0.15          //max body translation per walk tick (20 ms) = 7.5 cm/s

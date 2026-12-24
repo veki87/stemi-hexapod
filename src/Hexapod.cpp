@@ -290,7 +290,14 @@ static void checkPowerResets()
 	uint8_t failedNew = failedStart ? failed + 1 : 0;
 	if (failedStart)
 	{
-		Serial.printf("Previous servo start ended in a reset (%d in a row)\n", failedNew);
+		uint8_t stage = power.getUChar("stage", 0);
+		Serial.printf("Previous servo start ended in a reset (%d in a row), ", failedNew);
+		if (stage == 0)
+			Serial.println("right after servo power on, before any servo got a pulse");
+		else if (stage < SERVO_STAGES)
+			Serial.printf("after %d of 6 legs were enabled\n", stage);
+		else
+			Serial.println("after all servos were enabled");
 		power.putBool("starting", false);
 	}
 	if (failedNew >= POWER_FAIL_LIMIT)
