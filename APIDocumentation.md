@@ -323,6 +323,63 @@ robot.boardVersion // BOARD_LEGACY (battery measured on ADC) or BOARD_FUEL_GAUGE
 
 ---
 
+## Startup and power ##
+
+Servos can draw more current than a weaker battery can deliver. If they do, the supply drops and the ESP32 resets. To avoid this, the robot starts its servos gradually and limits how fast they move. This behaviour is the same on both board versions.
+
+#### Power on sequence ####
+
+1. The battery voltage is measured with the servos off. Below 3.65 V the servos stay off and the robot enters `ROBOT_BATTERY_EMPTY_MODE`, with red blinking LEDs.
+2. The servo supply is switched on gradually. The servo power switch gets a PWM signal whose duty cycle rises from 0 to 100 % over 200 ms, so the capacitors of all 18 servos do not charge in one current spike.
+3. The legs are enabled one at a time, every 250 ms, in the order R1, R2, R3, L1, L2, L3, and the extra servo last. A servo that gets no pulse yet is limp and draws almost no current. The whole start takes about 2 seconds.
+
+#### Limited speed ####
+
+* Body pose changes, such as a dance move to the other side, are limited to 7.5 cm/s for translation and 0.75 rad/s for rotation.
+* Each servo is limited to 0.20 rad per 20 ms, and to 0.08 rad per 20 ms when the battery is low.
+
+#### Protection against a reset loop ####
+
+If the robot resets within 3 seconds after its servos were switched on, it counts this as a failed servo start. After two failed starts in a row, the next boot keeps the servos off and enters `ROBOT_BATTERY_EMPTY_MODE` with **orange** blinking LEDs. A red blinking LED means the battery is empty. The next restart tries again normally.
+```c++
+robot.powerSafeMode // true when the servos were kept off after repeated failed starts
+```
+Switching the robot off and on again within those 3 seconds also counts as a failed start. When this happens twice in a row, the third start is orange. One restart clears it.
+
+#### Serial output at startup ####
+
+At 115200 baud the robot prints the reset reason, its name and the battery voltage at startup. After a failed servo start it also reports how far that start got:
+```
+Reset reason: power on
+Previous servo start ended in a reset (1 in a row), right after servo power on, before any servo got a pulse
+Name: "Mysterious Ash"
+Battery voltage at start: 4.05 V
+```
+The report says `right after servo power on, before any servo got a pulse`, `after N of 6 legs were enabled` or `after all servos were enabled`.
+
+#### Settings ####
+
+All values are in `src/SharedData.h`:
+```
+SERVO_POWER_RAMP_MS 200       // servo supply ramp time
+SERVO_SOFT_START_STEP_MS 250  // delay between enabling two legs
+POSE_MAX_STEP_CM 0.15         // max body translation per 20 ms
+POSE_MAX_STEP_RAD 0.015       // max body rotation per 20 ms
+SERVO_SLEW_NORMAL 0.20        // max servo angle change per 20 ms [rad]
+SERVO_SLEW_LOW_BATTERY 0.08   // the same, when the battery is low
+POWER_FAIL_LIMIT 2            // failed servo starts in a row before the servos stay off
+SERVO_START_WINDOW_MS 3000    // a reset within this time after servo power on is a failed start
+MIN_TURN_ON_VOLTAGE 3.65      // minimum battery voltage to switch the servos on
+```
+
+---
+
+## Robot name ##
+
+Each robot has a fixed name, for example "Mysterious Ash". The name is generated from the ESP32 MAC address on every boot, so it is always the same for one robot. It is never stored, and it cannot be changed: a name written over BLE is ignored, and so is a name stored by older firmware. The robot advertises itself over BLE as "STEMI Hexapod " followed by its name.
+
+---
+
 ## Modes ##
 
 
