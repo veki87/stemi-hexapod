@@ -240,6 +240,89 @@ RESET
 
 ---
 
+## Single leg control ##
+
+Every leg can be taken out of the walking engine and controlled on its own, by foot position or by joint angles.
+All functions return immediately; the leg moves smoothly to the target in the given time (default 500 ms).
+See the example "File > Examples > STEMI-hexapod > Leg-control".
+
+```c++
+void moveLeg(uint8_t leg, float x, float y, float z, uint16_t duration = 500);
+```
+Moves the foot to an offset from its standing (home) position. A foot that starts on the ground is lifted on the way, so it does not drag.
+* Examples:
+```c++
+robot.moveLeg(LEG_R1, 0, 2, 6);       // lift the front right foot 6 cm, 2 cm forward
+robot.moveLeg(LEG_L1, -2, 3, 6, 300); // move it in 300 ms
+```
+* Arguments:
+    * leg,
+    * [-6,6] cm, x - to the right of the robot,
+    * [-6,6] cm, y - to the front of the robot,
+    * [-2,8] cm, z - up from the ground,
+    * milliseconds
+
+---
+
+```c++
+void setLegAngles(uint8_t leg, float hip, float knee, float foot, uint16_t duration = 500);
+```
+Sets the joint angles of the leg directly.
+* Examples:
+```c++
+robot.setLegAngles(LEG_L2, 0, 60, -60, 800); // femur up, tibia pointing outwards
+```
+* Arguments:
+    * leg,
+    * [-90,90] °, hip - positive turns the leg counterclockwise (seen from above),
+    * [-90,90] °, knee - femur angle, positive is up, 0 is horizontal,
+    * [-180,0] °, foot - tibia angle relative to the femur, 0 is straight, negative bends down,
+    * milliseconds
+
+---
+
+```c++
+void releaseLeg(uint8_t leg, uint16_t duration = 500); // moves the leg back home and returns it to the walking engine
+void releaseAllLegs(uint16_t duration = 500);
+bool isLegFree(uint8_t leg);   // true while the leg is controlled by the user
+bool isLegMoving(uint8_t leg); // true until the leg reaches its target
+```
+* Examples:
+```c++
+robot.moveLeg(LEG_R1, 0, 2, 6);
+delay(40);
+while (robot.isLegMoving(LEG_R1)) delay(20); // wait until the leg is there
+robot.releaseLeg(LEG_R1);
+```
+
+#### Walking with free legs ####
+* No free legs: normal walking.
+* Both front legs (`LEG_R1` + `LEG_L1`) or both back legs (`LEG_R3` + `LEG_L3`) free: the robot moves the other four feet under its center of mass and walks on them with a four leg gait. `move()` and `rotate()` work as usual.
+* Any other combination: the robot stands on the remaining legs, `move()` and `rotate()` are ignored until the legs are released.
+
+Free legs should be set while the robot is standing. A robot standing on fewer than five legs, other than the front or back pair, may not be stable.
+
+#### Possible inputs for: ``` leg ``` ####
+```c++
+LEG_R1 = 0 // front right
+LEG_R2 = 1 // middle right
+LEG_R3 = 2 // back right
+LEG_L1 = 3 // front left
+LEG_L2 = 4 // middle left
+LEG_L3 = 5 // back left
+```
+
+---
+
+## Board version ##
+
+The library detects the robot's PCB at startup and adapts battery measurement and touch pads to it.
+```c++
+robot.boardVersion // BOARD_LEGACY (battery measured on ADC) or BOARD_FUEL_GAUGE (2023 PCB with MAX17048 fuel gauge)
+```
+
+---
+
 ## Modes ##
 
 
